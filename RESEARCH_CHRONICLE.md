@@ -2696,3 +2696,81 @@ Full chronological parsing across all **`180`** trajectory JSONs of **Benchmark 
 * **Benchmark v3 Ledger & Report**: [`benchmark_state.json`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/checkpoints/benchmark_milestone_rnd/benchmark_state.json), [`BENCHMARK_RND_CURRICULUM_REPORT.md`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/checkpoints/benchmark_milestone_rnd/BENCHMARK_RND_CURRICULUM_REPORT.md)
 * **Worker Isolation & Fixes**: [`src/pokefirered/wrappers.py`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/src/pokefirered/wrappers.py), [`src/pokefirered/env_factory.py`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/src/pokefirered/env_factory.py), [`scripts/train.py`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/scripts/train.py), [`scripts/run_benchmark.py`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/scripts/run_benchmark.py)
 * **Invariants & Post-Mortem Audit**: [`AGENTS.md`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/AGENTS.md), [`FIRERED_TRAINING_POSTMORTEM.md`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/FIRERED_TRAINING_POSTMORTEM.md)
+
+
+---
+
+## Phase 29: 1,028,096-Step Benchmark v3 Milestone (`benchmark_milestone_rnd`, Generations 43–81)
+
+**Date**: November 27, 2026  
+**Status**: COMPLETED & VERIFIED (81/81 Symmetrical Generations, `1,028,096` Steps/Model; PPO `404.8` SPS vs QR-DQN `181.5` SPS in Gens 43–81)
+
+### 1. Continuous Execution & Hardware Stability
+
+Resumed cleanly from Generation 42 (`288,768` steps) to **Generation 81** (`1,028,096` symmetrical cumulative steps per model across `8` vectorized environments, `n_stack=4`, `2.5%` dynamic curriculum scaling), finishing at `16:21:53` with zero `WinError 1455` hangs or checkpoint corruption under 15-minute `schedule` check-in monitoring (formalized in Section 6.6 of [`AGENTS.md`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/AGENTS.md)).
+
+### 2. Aggregate Empirical Performance (Generations 1–81, `1,028,096` Steps)
+
+| Metric (`Gen 1–81`) | **QR-DQN (+ PER + Live RND)** | **PPO (+ RND)** |
+| :--- | :---: | :---: |
+| **Cumulative Steps** | `1,028,096` | `1,028,096` |
+| **Total Training Time** | `5,811.1s` (`96.9 min`) | **`2,599.0s` (`43.3 min`)** |
+| **Effective Throughput (Gen 1–81 / Gen 43–81)** | `176.9 SPS` / `181.5 SPS` | **`395.6 SPS` / `404.8 SPS`** |
+| **Mean / Peak Extrinsic Reward** | `47.41` / `100.00` *(Gens 69, 79)* | **`98.46` / `220.00`** *(Gen 81)* |
+| **Mean / Peak Unique Tiles** | `145.7` / `258` *(Gen 41)* | **`177.0` / `342`** *(Gen 68)* |
+| **First Route 1 `(3, 19)` Entry** | Gen 52, Env 5 (`411,486`, `(12, 39)`) | **Gen 15, Env 7 (`67,288`, `(12, 39)`)** |
+| **Route 1 Traversal Frequency** | `3 / 81` gens (`8` tiles, min $y=35$) | **`48 / 81` gens (`63` tiles, min $y=27$)** |
+
+### 3. Key Findings Across the 1M+ Step Crossing
+
+1. **QR-DQN Route 1 Breakthrough & Consistent Outdoor Mastery**: By Generations 52–81, QR-DQN locked into consistent Pallet Town exits ($+80.0$ extrinsic reward across `8/8` environments from Gen 62 onward) and recorded its first Route 1 `(3, 19)` crossings (`Gen 52` at step `411,486`, plus `Gen 69` and `Gen 79` hitting `+100.0` extrinsic reward). However, with $\epsilon \approx 0.839$ at $1.03\text{M}$ steps (`5M` decay), multi-step north-corridor navigation remained infrequent (`3/81` gens).
+2. **PPO Sustained Overland Mastery**: On-policy PPO repeatedly traversed Route 1 across `48/81` generations (`63` unique Route 1 tiles up to $y=27$), reaching a new benchmark peak of **`220.0` extrinsic reward in Generation 81** while running **`2.23×` faster** than QR-DQN (`404.8 SPS` vs `181.5 SPS`). Neither model crossed into Viridian City `(3, 1)` by $1.03\text{M}$ steps.
+
+### 4. Verified Master Artifacts
+
+* **State & Telemetry**: [`benchmark_state.json`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/checkpoints/benchmark_milestone_rnd/benchmark_state.json), [`BENCHMARK_RND_CURRICULUM_REPORT.md`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/checkpoints/benchmark_milestone_rnd/BENCHMARK_RND_CURRICULUM_REPORT.md)
+* **Chronological Master Video (`82` MP4s)**: [`stitched_chronological_benchmark.mp4`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/visual_evidence/benchmark_milestone_rnd/stitched_chronological_benchmark.mp4) (`128,512` frames, `60.0 FPS`, `760×480`, `2,141.87s` / `35.70 min`, `3,047.6 MB`)
+
+
+---
+
+## Phase 30: High-Throughput Pure PPO Curriculum (`ppo_pure_rnd`, Generations 1–81 | 7,831,552 Steps)
+
+**Date**: November 30, 2026  
+**Status**: COMPLETED & VERIFIED (81/81 Generations, `7,831,552` Steps, `394.3` Effective SPS, Peak `636` Tiles / `335.0` Extrinsic, `122` Wild Catches)
+
+### 1. Single-Algorithm Orchestration & Hardware Parallelism Optimization
+
+To evaluate how far pure on-policy PPO + RND progresses within a single workday (`10:58` to `16:59`) without altering `benchmark_milestone_rnd`, [`scripts/run_benchmark.py`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/scripts/run_benchmark.py) was extended with `--algos` (supporting single-algorithm execution such as `--algos PPO`), `--no-stitch`, and single-algorithm `SwarmRenderer` support:
+* **Zero Non-Render Trajectory Overhead**: Non-rendered generations (`gen % render_every != 0`) automatically pass `--no-record-trajectories` to `scripts/train.py`, eliminating per-step coordinate tuple accumulation and multi-megabyte JSON writes on `90%` of generations when running `--render-every 10`.
+* **Parallel Environment Probe (`8` Physical Cores / `16` Logical Threads, `16.90 GB` RAM)**:
+  * `num_envs = 8`: **`399.0 SPS`** (clean 1:1 physical core mapping, optimal steady-state throughput).
+  * `num_envs = 12`: `379.5 SPS` (slower due to CPU core oversubscription and higher context-switching overhead).
+  * `num_envs = 16`: Exit code `1` during subprocess module initialization (memory/commit saturation).
+* **Spawn Amortization (`--min-timesteps 30720 --growth-rate 0.025`)**: Starting generation budgets at `30,720` steps (`~75s` initial training) instead of `4,096` cut worker-spawn frequency dramatically, sustaining `5.52` hours (`19,859.9s`) of active PyTorch/Retro training within a `~6.0`-hour wall window.
+
+---
+
+### 2. Aggregate Telemetry & Gameplay Outcomes (`7,831,552` Steps, Gens 1–81)
+
+| Metric (`Gen 1–81`) | Observed Value | Highlight Generation |
+| :--- | :---: | :--- |
+| **Cumulative Steps** | **`7,831,552`** | Gen 81 (`221,184` steps) |
+| **Pure Training Time / Effective SPS** | `19,859.9s` (`5.52h`) / **`394.3 SPS`** | Peak Gen 12: **`426.6 SPS`** |
+| **Mean / Peak Extrinsic Reward** | `199.14` / **`335.00`** | **Gen 73** (`4` catches, `11` KOs, `2` lvls) |
+| **Mean / Peak Unique Tiles** | `435.8` / **`636`** | **Gen 80** (`6` maps; Gens 73–81 `535–636`) |
+| **Pallet Town / Route 1 Entries** | **`613`** / **`442`** | `8 / 8` Route 1 marches in Gens 76–80 |
+| **Wild Pokémon Caught** | **`122`** | `8` catches in Gen 60; `6` catches in Gen 80 |
+| **Wild Opponent KOs / Party Level-Ups** | **`196`** / **`23`** | Peak `11` KOs in Gens 73 & 77 |
+| **Own-Party Faints (`-5`)** | **`298`** | Primary bottleneck blocking Viridian entry |
+
+### 3. Behavioral & Frontier Analysis
+
+1. **Consistent Corridor Entry Without Attrition Control**: Pure PPO mastered indoor escape and Pallet-to-Route 1 navigation (`442` Route 1 entries across 81 generations, including five consecutive `8/8` parallel marches in Gens 76–80). However, frequent tall-grass skirmishes (`122` catches + `196` KOs + `298` party blackouts) repeatedly reset episodes in lower-middle Route 1 ($y \approx 27\text{--}33$), preventing any environment from crossing Viridian City `(3, 1)` within $7.83\text{M}$ steps.
+2. **Decile Visual Archive (`60 FPS`, Zero Master Stitch)**: Rendered exactly 8 decile swarm MP4s (`ppo_pure_rnd_gen010.mp4` at `4,864` frames / `120.4 MB` scaling cleanly to `ppo_pure_rnd_gen080.mp4` at `26,880` frames / `515.6 MB`).
+
+### 4. Verified Master Artifacts
+
+* **State Ledger & Report**: [`checkpoints/ppo_pure_rnd/benchmark_state.json`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/checkpoints/ppo_pure_rnd/benchmark_state.json), [`checkpoints/ppo_pure_rnd/BENCHMARK_RND_CURRICULUM_REPORT.md`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/checkpoints/ppo_pure_rnd/BENCHMARK_RND_CURRICULUM_REPORT.md)
+* **Decile Swarm Videos (`60.0 FPS`)**: [`visual_evidence/ppo_pure_rnd/ppo_pure_rnd_gen080.mp4`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/visual_evidence/ppo_pure_rnd/ppo_pure_rnd_gen080.mp4) (`gen010`–`gen080` only; no stitched master video)
+* **Orchestrator**: [`scripts/run_benchmark.py`](file:///c:/dev/Antigravity/Pokemon%20FireRed%20AI/scripts/run_benchmark.py)

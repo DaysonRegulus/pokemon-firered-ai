@@ -225,6 +225,9 @@ python scripts/train.py --algo QRDQN --num-envs 8 --exploration RND --timesteps 
 
 # 6. Baseline (Extrinsic Game Rewards Only - Leveling & Battle)
 python scripts/train.py --algo PPO --num-envs 8 --exploration NONE
+
+# 7. High-Throughput Pure PPO Curriculum (render every 10 gens, no master stitch)
+python scripts/run_benchmark.py --algos PPO --num-envs 8 --n-stack 4 --min-timesteps 30720 --growth-rate 0.025 --render-every 10 --no-stitch --checkpoint-dir checkpoints/ppo_pure_rnd --log-dir logs/ppo_pure_rnd --visual-dir visual_evidence/ppo_pure_rnd --fresh
 ```
 
 **Common Training Flags:**
@@ -314,6 +317,8 @@ A comprehensive, commit-by-commit historical changelog reconstructed from the re
   Integrated **PokéRL Studio** desktop mission-control suite (PySide6) with 6 dedicated views, 60 FPS emulator integration, live Matplotlib curves, standalone binary packaging (`PokeRL_Studio.exe`), and the continuous `WorldTopology` manifold engine with mathematically verified zero-drift overworld transitions.
 - **`v2.0.24–2.0.25` — 6.33M-Step Post-Mortem, 3.5× PPO Optimization & Milestone Validation** (`2026-11-26`):
   Archived the 90-generation v2 benchmark (`6,334,464` steps/model; see [FIRERED_TRAINING_POSTMORTEM.md](FIRERED_TRAINING_POSTMORTEM.md)), migrated swarms to 60 FPS MP4-only export, eliminated `GPUtil` blocking (`400 SPS` PPO), isolated Windows `SubprocVecEnv` workers from `torch` (`WinError 1455` fix), hardened `SaveBlock1` & party-order reward guards (`AGENTS.md`), and validated `benchmark_milestone_rnd` across 42 symmetrical generations (`3.52×` Route 1 traversal improvement for PPO).
+- **`v2.0.26` — `1.03M` Head-to-Head Comparison & `7.83M`-Step Pure PPO Sprint** (`2026-11-30`):
+  Extended `benchmark_milestone_rnd` symmetrically to `1,028,096` steps/model (Phase 29), added `--algos`, `--no-stitch`, and non-render trajectory skip optimization to [run_benchmark.py](scripts/run_benchmark.py), and completed an isolated `7,831,552`-step pure PPO run (`394.3` effective SPS, peak `636` tiles, `122` catches, Phase 30).
 
 > [!NOTE]
 > For the complete entry-by-entry historical ledger documenting all 43 commits, research milestones, and technical change categories, see [CHANGELOG.md](CHANGELOG.md).

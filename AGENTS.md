@@ -100,6 +100,8 @@ This document establishes the ground-truth technical invariants and architectura
 5. **Visual Artifact & Rendering Invariant**:
    - Visual swarm evidence must always be exported exclusively as compressed MP4 video (GIF export is permanently deprecated to prevent file bloat).
    - Trajectory recordings must never be truncated (recording full generation trajectories to the final step) and rendered at **60 FPS** representing **4x real-time game speed** (with 4-frame skip, 0 intro/outro hold frames).
+6. **Long-Running Task Check-In Invariant**:
+   - Whenever running a long-duration background task (e.g., training runs or benchmarks), always set periodic timers (`schedule`) at appropriate intervals (e.g., 5–15 minutes) to inspect logs, verify throughput/health, and catch silent hangs or errors early.
 
 ---
 

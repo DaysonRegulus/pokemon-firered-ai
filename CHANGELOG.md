@@ -16,7 +16,21 @@ This repository follows a **custom commit-by-commit historical versioning conven
    > *Milestone Reconciliation Note*: Candidates for the Linux milestone included `e682e97` (first root README describing WSL Ubuntu execution), `95f08be` (reproducible build instructions in `setup.txt`), and `a458cc3` (the final terminal commit of the `legacy-linux` branch). Commit `95f08be` was designated `1.0.0` because it completed the end-to-end environment pipeline required to build `stable-retro` from source and run the training scripts reliably.
 4. **Linux Maintenance & Pre-Migration (`1.0.1` – `1.0.11`)**: Media optimization, screenshot additions, asset normalization, legacy branch finalization, and initial Windows workspace isolation.
 5. **Version 2.0.0 (`2.0.0`)**: The milestone at which the Windows-native version was created (`402c201`, 2026-10-14), introducing pre-compiled Windows `stable-retro` integration, GPU-accelerated PPO, Random Network Distillation (RND) curiosity, RAM reward managers, and the modular `src/pokefirered/` package architecture.
-6. **Subsequent Commits (`2.0.1` – `2.0.25`)**: Monotonically incremented patch revisions tracking rapid architectural advances: process isolation, GPU SSIM curiosity, DMA RAM coordinate invariance, count-based exploration, distributional QR-DQN with Prioritized Experience Replay, 12-environment benchmark suites, animated Kanto swarm visualizers, 1:1 continuous world manifold topology, the **PokéRL Studio** desktop suite, 60 FPS video synthesis, calibrated milestone rewards, `3.5x` PPO pipeline optimization, and Windows `SubprocVecEnv` worker isolation.
+6. **Subsequent Commits (`2.0.1` – `2.0.26`)**: Monotonically incremented patch revisions tracking rapid architectural advances: process isolation, GPU SSIM curiosity, DMA RAM coordinate invariance, count-based exploration, distributional QR-DQN with Prioritized Experience Replay, 12-environment benchmark suites, animated Kanto swarm visualizers, 1:1 continuous world manifold topology, the **PokéRL Studio** desktop suite, 60 FPS video synthesis, calibrated milestone rewards, `3.5x` PPO pipeline optimization, Windows `SubprocVecEnv` worker isolation, and `7.83M`-step high-throughput pure PPO runs.
+
+---
+
+## [2.0.26] - 2026-11-30 (Phases 29–30: 1.03M Comparison & 7.83M Pure PPO Throughput)
+
+### Added
+- **Single-Algorithm & Maximum-Throughput Orchestration (`scripts/run_benchmark.py`)**:
+  - Added `--algos` (`QRDQN,PPO` default; supports `--algos PPO` for isolated pure PPO training), `--no-stitch` to skip compiling `stitched_chronological_benchmark.mp4`, and single-algorithm `SwarmRenderer` MP4 output (`ppo_pure_rnd_genNNN.mp4`).
+  - Automatically passes `--no-record-trajectories` on non-render generations (`gen % render_every != 0`) to eliminate unneeded RAM buffering and JSON I/O during maximum-throughput training.
+- **Monitoring Governance (`AGENTS.md`)**:
+  - Added Section 6.6 (**Long-Running Task Check-In Invariant**) requiring periodic `schedule` check-in timers (5–15 min) for long background runs.
+- **Empirical Milestones (`RESEARCH_CHRONICLE.md` Phases 29–30)**:
+  - **Phase 29**: Extended `benchmark_milestone_rnd` symmetrically through Generation 81 (`1,028,096` steps/model; PPO `404.8 SPS` vs QR-DQN `181.5 SPS` across Gens 43–81, `48/81` vs `3/81` Route 1 gens).
+  - **Phase 30**: Completed fresh isolated `ppo_pure_rnd` Gens 1–81 (`7,831,552` steps in `5.52h` pure training @ `394.3` effective SPS; peak `636` unique tiles Gen 80, peak `335.0` extrinsic Gen 73, `122` catches, `196` wild opponent KOs, `23` level-ups, `8` decile `60 FPS` MP4s).
 
 ---
 

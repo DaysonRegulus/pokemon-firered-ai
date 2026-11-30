@@ -77,6 +77,8 @@ def parse_args():
     parser.add_argument("--epsilon-end", type=float, default=0.20, help="Final exploration rate / epsilon-floor for QR-DQN (default: 0.20)")
     parser.add_argument("--epsilon-decay-steps", type=int, default=5_000_000, help="Epsilon decay steps for QR-DQN (default: 5,000,000)")
     parser.add_argument("--render-every", type=int, default=1, help="Render MP4 swarm video every N generations (default: 1)")
+    parser.add_argument("--algos", type=str, default="QRDQN,PPO", help="Comma-separated algorithms to run (default: QRDQN,PPO; e.g. PPO for pure PPO)")
+    parser.add_argument("--no-stitch", action="store_true", help="Skip compiling stitched chronological master MP4 video")
     parser.add_argument("--fresh", action="store_true", help="Force fresh benchmark start, ignoring existing benchmark_state.json")
     parser.add_argument("--no-render", action="store_true", help="Disable per-generation swarm rendering and video stitching")
     return parser.parse_args()
@@ -113,68 +115,59 @@ def render_generation_swarm(
     visual_dir: Path,
     gen: int,
     num_envs: int = 8,
+    active_algos: Optional[List[str]] = None,
 ) -> Optional[Path]:
-    """Renders side-by-side comparison of QR-DQN vs PPO for generation gen at 60 FPS (4x real-time game speed)."""
+    """Renders swarm trajectory animation for active algorithm(s) at 60 FPS (4x real-time game speed)."""
     try:
         from pokefirered.visualization import SwarmRenderer
     except ImportError:
         print("[WARN] Could not import SwarmRenderer, skipping visual rendering.")
         return None
 
-    prefix_dqn = f"PokemonFireRed-GBA-QRDQN-RND-{num_envs}env_gen{gen:03d}"
-    prefix_ppo = f"PokemonFireRed-GBA-PPO-RND-{num_envs}env_gen{gen:03d}"
+    algos = active_algos or ["QRDQN", "PPO"]
+    trajectories_by_condition = {}
+    palette = {}
+    legend = []
+    group_tiles = {}
 
-    traj_dqn_file = checkpoint_dir / f"{prefix_dqn}_trajectories.json"
-    traj_ppo_file = checkpoint_dir / f"{prefix_ppo}_trajectories.json"
-    sum_dqn_file = checkpoint_dir / f"{prefix_dqn}_summary.json"
-    sum_ppo_file = checkpoint_dir / f"{prefix_ppo}_summary.json"
+    algo_configs = {
+        "QRDQN": ("QRDQN_RND", (50, 230, 80), "QR-DQN RND"),
+        "PPO": ("PPO_RND", (0, 210, 255), "PPO RND"),
+    }
 
-    if not traj_dqn_file.exists() or not traj_ppo_file.exists():
-        print(f"[WARN] Missing trajectory files for Gen {gen}. Cannot render swarm.")
+    for algo in algos:
+        if algo not in algo_configs:
+            continue
+        cond_key, color, label_prefix = algo_configs[algo]
+        prefix = f"PokemonFireRed-GBA-{algo}-RND-{num_envs}env_gen{gen:03d}"
+        traj_file = checkpoint_dir / f"{prefix}_trajectories.json"
+        sum_file = checkpoint_dir / f"{prefix}_summary.json"
+        if not traj_file.exists():
+            print(f"[WARN] Missing trajectory file for {algo} Gen {gen} ({traj_file.name}). Cannot render swarm.")
+            return None
+        with open(traj_file, "r", encoding="utf-8") as f:
+            trajectories_by_condition[cond_key] = json.load(f)
+        tiles = 0
+        if sum_file.exists():
+            with open(sum_file, "r", encoding="utf-8") as f:
+                tiles = json.load(f).get("unique_tiles", 0)
+        palette[cond_key] = color
+        legend.append((cond_key, f"{label_prefix} ({tiles} tiles)"))
+        group_tiles[cond_key] = tiles
+
+    if not trajectories_by_condition:
         return None
 
-    with open(traj_dqn_file, "r", encoding="utf-8") as f:
-        dqn_trajs = json.load(f)
-    with open(traj_ppo_file, "r", encoding="utf-8") as f:
-        ppo_trajs = json.load(f)
-
-    dqn_metrics = {"tiles": 0, "sps": 0.0}
-    if sum_dqn_file.exists():
-        with open(sum_dqn_file, "r", encoding="utf-8") as f:
-            d = json.load(f)
-            dqn_metrics["tiles"] = d.get("unique_tiles", 0)
-            dqn_metrics["sps"] = d.get("sps", 0.0)
-
-    ppo_metrics = {"tiles": 0, "sps": 0.0}
-    if sum_ppo_file.exists():
-        with open(sum_ppo_file, "r", encoding="utf-8") as f:
-            d = json.load(f)
-            ppo_metrics["tiles"] = d.get("unique_tiles", 0)
-            ppo_metrics["sps"] = d.get("sps", 0.0)
-
-    # Full un-truncated trajectories: every step recorded till the final step
-    trajectories_by_condition = {
-        "QRDQN_RND": dqn_trajs,
-        "PPO_RND": ppo_trajs,
-    }
-
-    palette = {
-        "QRDQN_RND": (50, 230, 80),   # Neon Lime Green
-        "PPO_RND": (0, 210, 255),     # Electric Cyan
-    }
-
-    legend = [
-        ("QRDQN_RND", f"QR-DQN RND ({dqn_metrics['tiles']} tiles)"),
-        ("PPO_RND", f"PPO RND ({ppo_metrics['tiles']} tiles)"),
-    ]
-
-    group_tiles = {
-        "QRDQN_RND": dqn_metrics["tiles"],
-        "PPO_RND": ppo_metrics["tiles"],
-    }
+    is_ppo_only = algos == ["PPO"]
+    title = (
+        f"POKEMON FIRERED: GENERATION {gen} SWARM (PURE PPO + RND)"
+        if is_ppo_only
+        else f"POKEMON FIRERED: GENERATION {gen} SWARM (QR-DQN vs PPO)"
+    )
+    video_name = f"ppo_pure_rnd_gen{gen:03d}.mp4" if is_ppo_only else f"benchmark_rnd_curriculum_gen{gen:03d}.mp4"
 
     renderer = SwarmRenderer(viewport_w=760, viewport_h=480)
-    video_path = visual_dir / f"benchmark_rnd_curriculum_gen{gen:03d}.mp4"
+    video_path = visual_dir / video_name
 
     renderer.generate_timelapse(
         trajectories_by_gen=trajectories_by_condition,
@@ -182,7 +175,7 @@ def render_generation_swarm(
         fps=60,  # 60 FPS = 4x real-time GBA game speed (with 4-frame skip)
         trail_length=14,
         custom_palette=palette,
-        custom_title=f"POKEMON FIRERED: GENERATION {gen} SWARM (QR-DQN vs PPO)",
+        custom_title=title,
         custom_legend=legend,
         group_tiles=group_tiles,
     )
@@ -288,172 +281,192 @@ def main():
         run_mode_desc = f"Relative increment +{args.generations} generations (until Gen {target_generation})"
 
     python_exe = sys.executable
+    active_algos = [a.strip().upper() for a in args.algos.split(",") if a.strip()]
+    render_every = max(1, args.render_every)
 
     print("\n" + "=" * 80)
-    print(" [BENCHMARK] PPO vs QR-DQN (+ PER) CONTINUOUS RND & DYNAMIC CURRICULUM")
+    banner_title = (
+        " [TRAINING] PURE PPO CONTINUOUS RND & DYNAMIC CURRICULUM"
+        if active_algos == ["PPO"]
+        else " [BENCHMARK] PPO vs QR-DQN (+ PER) CONTINUOUS RND & DYNAMIC CURRICULUM"
+    )
+    print(banner_title)
+    print(f" Active Algorithms  : {', '.join(active_algos)}")
     print(f" Execution Mode     : {run_mode_desc}")
     print(f" Target Generation  : {target_generation}")
     print(f" Parallel Envs      : {args.num_envs}")
     print(f" Base Minimum Steps : {args.min_timesteps:,} (Gen 1 starting budget)")
     print(f" Growth Rate        : {args.growth_rate * 100:.1f}% of model lifetime")
     print(f" Step Quantization  : {args.quantize:,}")
+    print(f" Render Interval    : {'Disabled' if args.no_render else f'Every {render_every} gen(s)'} | Master Stitch: {'Disabled' if args.no_stitch or args.no_render else 'Enabled'}")
     print(f" Checkpoint Dir     : {checkpoint_dir}")
     print(f" Visual Evidence    : {visual_dir}")
     print(f" Current State      : Last completed Gen {last_gen}")
-    print(f" QR-DQN Lifetime    : {state['qrdqn_lifetime_steps']:,} steps")
-    print(f" PPO Lifetime       : {state['ppo_lifetime_steps']:,} steps")
+    if "QRDQN" in active_algos:
+        print(f" QR-DQN Lifetime    : {state['qrdqn_lifetime_steps']:,} steps")
+    if "PPO" in active_algos:
+        print(f" PPO Lifetime       : {state['ppo_lifetime_steps']:,} steps")
     print("=" * 80 + "\n")
 
     rendered_videos = []
 
     stitched_video = visual_dir / "stitched_chronological_benchmark.mp4"
-    if not args.no_render and not stitched_video.exists() and state["last_completed_generation"] > 0:
+    if not args.no_render and not args.no_stitch and not stitched_video.exists() and state["last_completed_generation"] > 0:
         print("[STITCH] Stitched master video missing on disk. Compiling from completed generations...")
         all_gen_videos = [visual_dir / f"benchmark_rnd_curriculum_gen{g:03d}.mp4" for g in range(1, state["last_completed_generation"] + 1)]
         stitch_generation_videos(all_gen_videos, stitched_video)
 
     for gen in range(1, target_generation + 1):
         print(f"\n==================== [GENERATION {gen} / {target_generation}] ====================")
+        should_render_gen = (not args.no_render) and (gen % render_every == 0)
 
         # -------------------------------------------------------------
         # Phase 1: QR-DQN Execution for Generation `gen`
         # -------------------------------------------------------------
-        key_dqn = f"gen{gen}_QRDQN"
-        dqn_steps_for_gen = compute_dynamic_timesteps(
-            state["qrdqn_lifetime_steps"],
-            min_steps=args.min_timesteps,
-            growth_rate=args.growth_rate,
-            quantize=args.quantize
-        )
+        if "QRDQN" in active_algos:
+            key_dqn = f"gen{gen}_QRDQN"
+            dqn_steps_for_gen = compute_dynamic_timesteps(
+                state["qrdqn_lifetime_steps"],
+                min_steps=args.min_timesteps,
+                growth_rate=args.growth_rate,
+                quantize=args.quantize
+            )
 
-        if key_dqn in state["completed_runs"]:
-            print(f"[RESUME] Skipping QR-DQN Generation {gen}: Already completed in state.")
-        else:
-            print(f"\n>>> [GEN {gen}] LAUNCHING QR-DQN (+ PER) | Target Steps: {dqn_steps_for_gen:,}")
-            cmd_dqn = [
-                python_exe,
-                "-u",
-                str(PROJECT_ROOT / "scripts" / "train.py"),
-                "--algo", "QRDQN",
-                "--exploration", "RND",
-                "--num-envs", str(args.num_envs),
-                "--n-stack", str(args.n_stack),
-                "--buffer-size", str(args.buffer_size),
-                "--timesteps", str(dqn_steps_for_gen),
-                "--generation", str(gen),
-                "--checkpoint-dir", str(args.checkpoint_dir),
-                "--log-dir", str(args.log_dir),
-                "--device", args.device,
-                "--epsilon-start", str(args.epsilon_start),
-                "--epsilon-end", str(args.epsilon_end),
-                "--epsilon-decay-steps", str(args.epsilon_decay_steps),
-            ]
-            if args.states:
-                cmd_dqn.extend(["--states", args.states])
-            if gen == 1 and state["qrdqn_lifetime_steps"] == 0:
-                cmd_dqn.append("--fresh")
-
-            env_vars = os.environ.copy()
-            env_vars["PYTHONPATH"] = str(PROJECT_ROOT / "src")
-
-            t0 = time.time()
-            proc = subprocess.run(cmd_dqn, cwd=str(PROJECT_ROOT), env=env_vars)
-            if proc.returncode != 0:
-                print(f"[ERROR] QR-DQN Generation {gen} failed with exit code {proc.returncode}!")
-                sys.exit(proc.returncode)
-
-            # Read summary output
-            summary_dqn = checkpoint_dir / f"PokemonFireRed-GBA-QRDQN-RND-{args.num_envs}env_gen{gen:03d}_summary.json"
-            if summary_dqn.exists():
-                with open(summary_dqn, "r", encoding="utf-8") as f:
-                    metrics_dqn = json.load(f)
-                state["completed_runs"][key_dqn] = metrics_dqn
-                state["qrdqn_lifetime_steps"] = metrics_dqn.get("cumulative_timesteps", state["qrdqn_lifetime_steps"] + dqn_steps_for_gen)
-                state["history"].append(metrics_dqn)
-                save_state(state_file, state)
-                generate_report(checkpoint_dir, state["history"], state)
+            if key_dqn in state["completed_runs"]:
+                print(f"[RESUME] Skipping QR-DQN Generation {gen}: Already completed in state.")
             else:
-                print(f"[ERROR] Expected summary file {summary_dqn} not found!")
-                sys.exit(1)
+                print(f"\n>>> [GEN {gen}] LAUNCHING QR-DQN (+ PER) | Target Steps: {dqn_steps_for_gen:,}")
+                cmd_dqn = [
+                    python_exe,
+                    "-u",
+                    str(PROJECT_ROOT / "scripts" / "train.py"),
+                    "--algo", "QRDQN",
+                    "--exploration", "RND",
+                    "--num-envs", str(args.num_envs),
+                    "--n-stack", str(args.n_stack),
+                    "--buffer-size", str(args.buffer_size),
+                    "--timesteps", str(dqn_steps_for_gen),
+                    "--generation", str(gen),
+                    "--checkpoint-dir", str(args.checkpoint_dir),
+                    "--log-dir", str(args.log_dir),
+                    "--device", args.device,
+                    "--epsilon-start", str(args.epsilon_start),
+                    "--epsilon-end", str(args.epsilon_end),
+                    "--epsilon-decay-steps", str(args.epsilon_decay_steps),
+                ]
+                if args.states:
+                    cmd_dqn.extend(["--states", args.states])
+                if not should_render_gen:
+                    cmd_dqn.append("--no-record-trajectories")
+                if gen == 1 and state["qrdqn_lifetime_steps"] == 0:
+                    cmd_dqn.append("--fresh")
+
+                env_vars = os.environ.copy()
+                env_vars["PYTHONPATH"] = str(PROJECT_ROOT / "src")
+
+                proc = subprocess.run(cmd_dqn, cwd=str(PROJECT_ROOT), env=env_vars)
+                if proc.returncode != 0:
+                    print(f"[ERROR] QR-DQN Generation {gen} failed with exit code {proc.returncode}!")
+                    sys.exit(proc.returncode)
+
+                # Read summary output
+                summary_dqn = checkpoint_dir / f"PokemonFireRed-GBA-QRDQN-RND-{args.num_envs}env_gen{gen:03d}_summary.json"
+                if summary_dqn.exists():
+                    with open(summary_dqn, "r", encoding="utf-8") as f:
+                        metrics_dqn = json.load(f)
+                    state["completed_runs"][key_dqn] = metrics_dqn
+                    state["qrdqn_lifetime_steps"] = metrics_dqn.get("cumulative_timesteps", state["qrdqn_lifetime_steps"] + dqn_steps_for_gen)
+                    state["history"].append(metrics_dqn)
+                    if "PPO" not in active_algos:
+                        state["last_completed_generation"] = gen
+                    save_state(state_file, state)
+                    generate_report(checkpoint_dir, state["history"], state)
+                else:
+                    print(f"[ERROR] Expected summary file {summary_dqn} not found!")
+                    sys.exit(1)
 
         # -------------------------------------------------------------
         # Phase 2: PPO Execution for Generation `gen`
         # -------------------------------------------------------------
-        key_ppo = f"gen{gen}_PPO"
-        ppo_steps_for_gen = compute_dynamic_timesteps(
-            state["ppo_lifetime_steps"],
-            min_steps=args.min_timesteps,
-            growth_rate=args.growth_rate,
-            quantize=args.quantize
-        )
+        if "PPO" in active_algos:
+            key_ppo = f"gen{gen}_PPO"
+            ppo_steps_for_gen = compute_dynamic_timesteps(
+                state["ppo_lifetime_steps"],
+                min_steps=args.min_timesteps,
+                growth_rate=args.growth_rate,
+                quantize=args.quantize
+            )
 
-        if key_ppo in state["completed_runs"]:
-            print(f"[RESUME] Skipping PPO Generation {gen}: Already completed in state.")
-        else:
-            print(f"\n>>> [GEN {gen}] LAUNCHING PPO | Target Steps: {ppo_steps_for_gen:,}")
-            cmd_ppo = [
-                python_exe,
-                "-u",
-                str(PROJECT_ROOT / "scripts" / "train.py"),
-                "--algo", "PPO",
-                "--exploration", "RND",
-                "--num-envs", str(args.num_envs),
-                "--n-stack", str(args.n_stack),
-                "--timesteps", str(ppo_steps_for_gen),
-                "--generation", str(gen),
-                "--checkpoint-dir", str(args.checkpoint_dir),
-                "--log-dir", str(args.log_dir),
-                "--device", args.device,
-                "--ent-coef", str(args.ent_coef),
-            ]
-            if args.states:
-                cmd_ppo.extend(["--states", args.states])
-            if gen == 1 and state["ppo_lifetime_steps"] == 0:
-                cmd_ppo.append("--fresh")
-
-            env_vars = os.environ.copy()
-            env_vars["PYTHONPATH"] = str(PROJECT_ROOT / "src")
-
-            t0 = time.time()
-            proc = subprocess.run(cmd_ppo, cwd=str(PROJECT_ROOT), env=env_vars)
-            if proc.returncode != 0:
-                print(f"[ERROR] PPO Generation {gen} failed with exit code {proc.returncode}!")
-                sys.exit(proc.returncode)
-
-            summary_ppo = checkpoint_dir / f"PokemonFireRed-GBA-PPO-RND-{args.num_envs}env_gen{gen:03d}_summary.json"
-            if summary_ppo.exists():
-                with open(summary_ppo, "r", encoding="utf-8") as f:
-                    metrics_ppo = json.load(f)
-                state["completed_runs"][key_ppo] = metrics_ppo
-                state["ppo_lifetime_steps"] = metrics_ppo.get("cumulative_timesteps", state["ppo_lifetime_steps"] + ppo_steps_for_gen)
-                state["history"].append(metrics_ppo)
-                state["last_completed_generation"] = gen
-                save_state(state_file, state)
-                generate_report(checkpoint_dir, state["history"], state)
+            if key_ppo in state["completed_runs"]:
+                print(f"[RESUME] Skipping PPO Generation {gen}: Already completed in state.")
             else:
-                print(f"[ERROR] Expected summary file {summary_ppo} not found!")
-                sys.exit(1)
+                print(f"\n>>> [GEN {gen}] LAUNCHING PPO | Target Steps: {ppo_steps_for_gen:,}")
+                cmd_ppo = [
+                    python_exe,
+                    "-u",
+                    str(PROJECT_ROOT / "scripts" / "train.py"),
+                    "--algo", "PPO",
+                    "--exploration", "RND",
+                    "--num-envs", str(args.num_envs),
+                    "--n-stack", str(args.n_stack),
+                    "--timesteps", str(ppo_steps_for_gen),
+                    "--generation", str(gen),
+                    "--checkpoint-dir", str(args.checkpoint_dir),
+                    "--log-dir", str(args.log_dir),
+                    "--device", args.device,
+                    "--ent-coef", str(args.ent_coef),
+                ]
+                if args.states:
+                    cmd_ppo.extend(["--states", args.states])
+                if not should_render_gen:
+                    cmd_ppo.append("--no-record-trajectories")
+                if gen == 1 and state["ppo_lifetime_steps"] == 0:
+                    cmd_ppo.append("--fresh")
+
+                env_vars = os.environ.copy()
+                env_vars["PYTHONPATH"] = str(PROJECT_ROOT / "src")
+
+                proc = subprocess.run(cmd_ppo, cwd=str(PROJECT_ROOT), env=env_vars)
+                if proc.returncode != 0:
+                    print(f"[ERROR] PPO Generation {gen} failed with exit code {proc.returncode}!")
+                    sys.exit(proc.returncode)
+
+                summary_ppo = checkpoint_dir / f"PokemonFireRed-GBA-PPO-RND-{args.num_envs}env_gen{gen:03d}_summary.json"
+                if summary_ppo.exists():
+                    with open(summary_ppo, "r", encoding="utf-8") as f:
+                        metrics_ppo = json.load(f)
+                    state["completed_runs"][key_ppo] = metrics_ppo
+                    state["ppo_lifetime_steps"] = metrics_ppo.get("cumulative_timesteps", state["ppo_lifetime_steps"] + ppo_steps_for_gen)
+                    state["history"].append(metrics_ppo)
+                    state["last_completed_generation"] = gen
+                    save_state(state_file, state)
+                    generate_report(checkpoint_dir, state["history"], state)
+                else:
+                    print(f"[ERROR] Expected summary file {summary_ppo} not found!")
+                    sys.exit(1)
 
         # -------------------------------------------------------------
-        # Phase 3: Visual Swarm Video Rendering & Timeline Stitching
+        # Phase 3: Visual Swarm Video Rendering
         # -------------------------------------------------------------
-        if not args.no_render and (gen % max(1, args.render_every) == 0 or gen == target_generation):
-            gen_mp4 = visual_dir / f"benchmark_rnd_curriculum_gen{gen:03d}.mp4"
+        if should_render_gen:
+            video_name = f"ppo_pure_rnd_gen{gen:03d}.mp4" if active_algos == ["PPO"] else f"benchmark_rnd_curriculum_gen{gen:03d}.mp4"
+            gen_mp4 = visual_dir / video_name
 
             is_new_render = False
             if gen_mp4.exists():
                 print(f"[SWARM] Gen {gen} video evidence already exists, skipping re-render.")
                 gen_video = gen_mp4
             else:
-                print(f"\n>>> [GEN {gen}] RENDERING SWARM VIDEO (QR-DQN vs PPO)...")
-                gen_video = render_generation_swarm(checkpoint_dir, visual_dir, gen, num_envs=args.num_envs)
+                algo_desc = " + ".join(active_algos)
+                print(f"\n>>> [GEN {gen}] RENDERING SWARM VIDEO ({algo_desc})...")
+                gen_video = render_generation_swarm(checkpoint_dir, visual_dir, gen, num_envs=args.num_envs, active_algos=active_algos)
                 is_new_render = True
 
             if is_new_render and gen_video and gen_video.exists():
                 rendered_videos.append(gen_video)
 
     # Master timeline compilation at benchmark milestone conclusion
-    if not args.no_render and (rendered_videos or not (visual_dir / "stitched_chronological_benchmark.mp4").exists()):
+    if not args.no_render and not args.no_stitch and (rendered_videos or not (visual_dir / "stitched_chronological_benchmark.mp4").exists()):
         print("\n>>> COMPILING MASTER CHRONOLOGICAL BENCHMARK TIMELINE...")
         stitched_video = visual_dir / "stitched_chronological_benchmark.mp4"
         all_gen_videos = [visual_dir / f"benchmark_rnd_curriculum_gen{g:03d}.mp4" for g in range(1, state["last_completed_generation"] + 1)]
