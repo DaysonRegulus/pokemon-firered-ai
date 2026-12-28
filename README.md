@@ -265,11 +265,22 @@ Render a trained agent in real-time or export policy recordings:
 python scripts/evaluate.py --model-path checkpoints/PokemonFireRed-GBA-PPO-RND-8env.zip --render-mode human
 
 # Interactive evaluation for QR-DQN
-python scripts/evaluate_qrdqn.py --model-path checkpoints/PokemonFireRed-GBA-QRDQN-RND-8env.pth --render-mode human
+python scripts/evaluate_qrdqn.py --model-path checkpoints/PokemonFireRed-GBA-QRDQN-RND-8env.pth --render
 
 # Headless evaluation with GIF recording
 python scripts/evaluate.py --model-path checkpoints/PokemonFireRed-GBA-PPO-RND-8env.zip --record-gif --output-gif eval_demo.gif
 ```
+
+> [!IMPORTANT]
+> Both evaluation scripts currently use a single environment with `n_stack=2`, even though `scripts/train.py` defaults to `--n-stack 4`. The example commands require a compatible two-frame-stack checkpoint. Neither evaluator accepts a frame-stack override; do not compare results or force a checkpoint into an incompatible observation shape. Check the training configuration before evaluation.
+
+**Interpreting evaluation reports**
+
+Both scripts produce per-episode JSON summaries containing `visited_maps_list`, `unique_maps_visited`, `unique_tiles_visited`, and `reached_pallet_overworld`. Without custom output options, the reports are written to `eval_recordings/inspection_<model_name>.json`; `--save-keyframes` writes `behavioral_inspection.json` alongside the captured images in the keyframe directory.
+
+- Map IDs are `(bank, map_number)` pairs, not towns visited. For example, `(4, 0)`, `(4, 1)`, `(4, 2)` and `(3, 0)` represent three interiors and the overworld of Pallet Town, not four separate towns.
+- For geographic progression, inspect `visited_maps_list` for milestones such as Route 1 `(3, 19)`, Viridian City `(3, 1)` and Route 2 `(3, 20)`.
+- These are visits during an evaluation episode, not necessarily retained capabilities or independent successes across workers. To assess repeatability, compare the number of episodes reaching each milestone over a fixed evaluation budget. Keep the checkpoint, initial state, `--episodes`, `--max-steps` and action-selection setting recorded (PPO `--deterministic`, QR-DQN `--epsilon 0.0` for greedy actions).
 
 ---
 
